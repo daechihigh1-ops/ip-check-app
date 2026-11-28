@@ -7,7 +7,4 @@ jobs:
   wake:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: npm i -g @cloudtype/cli
-      - run: ctype login -t ${{ secrets.CLOUDTYPE_API_KEY }}
-      - run: ctype update ip-check-app -t @daechihigh1/ip-check-app:main
+      - run: curl -fsS --retry 3 --retry-delay 10 --max-time 60 https://port-0-ip-check-app-ms3xdtqj878777dc.sel3.cloudtype.app/
