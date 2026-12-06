@@ -1,0 +1,19 @@
+name: debug-ctype
+on:
+  workflow_dispatch: {}
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm i -g @cloudtype/cli
+      - run: ctype login -t ${{ secrets.CLOUDTYPE_API_KEY }}
+      - name: who
+        run: |
+          set +e
+          echo "== whoami"; ctype whoami -g; echo "exit=$?"
+          echo "== projects"; ctype projects -g; echo "exit=$?"
+          echo "== use"; ctype use @daechihigh1/ip-check-app:main -g; echo "exit=$?"
+          echo "== ls"; ctype ls -g; echo "exit=$?"
+          echo "== services"; ctype services -g; echo "exit=$?"
+          echo "== update (verbose)"; ctype update ip-check-app -g; echo "exit=$?"
+          exit 0
