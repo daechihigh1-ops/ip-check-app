@@ -1,10 +1,64 @@
 name: wake-cloudtype
+# 클라우드타입 프리티어는 서비스를 매일 1회 중지한다. 접속(ping)만으로는 켜지지 않으므로,
+# 20분마다 앱이 응답하는지 확인하고 죽어 있으면 설정 파일로 다시 배포(ctype apply)한다.
+# (API 키는 서비스 목록 조회·배포만 가능해서 ctype update 는 쓸 수 없다.)
 on:
   schedule:
-    - cron: "30 2,5,8,11,14,17,20,23 * * *"
-  workflow_dispatch: {}
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "true 이면 앱이 켜져 있어도 다시 배포 (복구 동작 시험용)"
+        default: "false"
 jobs:
   wake:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS --retry 3 --retry-delay 10 --max-time 60 https://port-0-ip-check-app-ms3xdtqj878777dc.sel3.cloudtype.app/
+      - name: Check relay
+        id: check
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          URL=https://port-0-ip-check-app-ms3xdtqj878777dc.sel3.cloudtype.app/
+          if [ "$FORCE" = "true" ]; then echo "up=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if curl -fsS --retry 2 --retry-delay 10 --max-time 30 "$URL"; then
+            echo "up=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relay is down, will redeploy"
+            echo "up=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Redeploy
+        if: steps.check.outputs.up != 'true'
+        env:
+          CLOUDTYPE_API_KEY: ${{ secrets.CLOUDTYPE_API_KEY }}
+          RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
+        run: |
+          npm i -g @cloudtype/cli
+          ctype login -t "$CLOUDTYPE_API_KEY"
+          ctype use @daechihigh1/ip-check-app:main
+          cat > app.yaml <<YAML
+          name: ip-check-app
+          app: node@24
+          options:
+            ports: "3000"
+            install: npm install
+            start: npm start
+            env:
+              - name: RELAY_SECRET
+                value: "$RELAY_SECRET"
+            buildenv: []
+          context:
+            git:
+              url: https://github.com/daechihigh1-ops/ip-check-app.git
+              branch: main
+          YAML
+          ctype apply -f app.yaml
+      - name: Verify
+        if: steps.check.outputs.up != 'true'
+        run: |
+          URL=https://port-0-ip-check-app-ms3xdtqj878777dc.sel3.cloudtype.app/
+          for i in $(seq 1 18); do
+            if curl -fsS --max-time 20 "$URL"; then echo; echo "relay is up"; exit 0; fi
+            sleep 10
+          done
+          echo "relay did not come back"; exit 1
