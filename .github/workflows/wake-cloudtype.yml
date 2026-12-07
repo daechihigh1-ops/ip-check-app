@@ -46,6 +46,8 @@ jobs:
             env:
               - name: RELAY_SECRET
                 value: "$RELAY_SECRET"
+              - name: DEPLOYED_AT
+                value: "$(date +%s)"
             buildenv: []
           context:
             git:
